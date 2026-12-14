@@ -1,0 +1,33 @@
+{
+  "seed": 6419,
+  "lr": 3e-05,
+  "accumulation": 4,
+  "validate_every": 1000,
+  "source_std": 0.3,
+  "t_phys": 0.7,
+  "w_state": 1.0,
+  "physics": {
+    "cloud_hit": 1.0,
+    "cloud_miss": 2.0,
+    "clear": 0.35,
+    "lwp": 0.18,
+    "sparse": 0.01,
+    "under_weight": 1.5,
+    "peak_weight": 0.2
+  },
+  "arm": "fmpc",
+  "w_phys": 1.0,
+  "w_gate": 1.0,
+  "hypothesis": "FM-R-vox: ablation A2 of the final model FM-R (PROTOCOL 6.z.5). Identical to fmr_pa (flow, 4-step rollout, physics + gate focal on the rollout state, velocity MSE, proposal head, schedule, LES-only selection) except the output representation: each 50 m slot is 8 piecewise-constant 25 m voxel values + gate (9 channels) instead of an 11-dim Gaussian; z_prior carries the same Stage 1 information (slot mean + gate); z1* = the slot's LES voxels (floor 1e-3 g/m3)",
+  "infer_source_std": 0.3,
+  "proposal": {
+    "path": "/home/yanshan/cloud4D/stage2_3dgs_fm_v2/runs/proposal/head_locked.pt",
+    "tau": 0.2,
+    "sha256": "dd01f5a7e45128c45a563d8775ead7b8e1224d623416d306c401038bd352b526"
+  },
+  "rollout": {
+    "steps": 4,
+    "grad_last": 4
+  },
+  "decoder": "voxel"
+}

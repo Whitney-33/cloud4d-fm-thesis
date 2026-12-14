@@ -1,0 +1,32 @@
+{
+  "seed": 6419,
+  "lr": 3e-05,
+  "accumulation": 4,
+  "validate_every": 1000,
+  "source_std": 0.3,
+  "t_phys": 0.7,
+  "w_state": 1.0,
+  "physics": {
+    "cloud_hit": 1.0,
+    "cloud_miss": 2.0,
+    "clear": 0.35,
+    "lwp": 0.18,
+    "sparse": 0.01,
+    "under_weight": 1.5,
+    "peak_weight": 0.2
+  },
+  "arm": "fmpc",
+  "w_phys": 1.0,
+  "w_gate": 1.0,
+  "hypothesis": "FM-R: fmpc_pa + LES supervision of the multi-step sampler: 4-step Euler rollout from z_prior + 0.3 N(0,1) (as at inference), G-phys objective (physics w 1.0 + gate focal w 1.0) on the final state, FM velocity loss on z1* kept (w_state 1.0); t_phys one-step term unused; validation = one seeded 0.3-noise sample (train/infer match) | anchors: rule + learned proposal head (same locked head as gphys_pa)",
+  "infer_source_std": 0.3,
+  "proposal": {
+    "path": "/home/yanshan/cloud4D/stage2_3dgs_fm_v2/runs/proposal/head_locked.pt",
+    "tau": 0.2,
+    "sha256": "dd01f5a7e45128c45a563d8775ead7b8e1224d623416d306c401038bd352b526"
+  },
+  "rollout": {
+    "steps": 4,
+    "grad_last": 4
+  }
+}

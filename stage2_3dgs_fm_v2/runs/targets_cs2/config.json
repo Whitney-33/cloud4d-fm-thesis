@@ -1,0 +1,26 @@
+{
+  "lattice": {
+    "cs": 2,
+    "smin": 0.5,
+    "span": 2.1
+  },
+  "fit": {
+    "iters": 1500,
+    "lr": 0.05,
+    "lr_end": 0.002,
+    "w_peak": 0.2,
+    "w_lwp": 0.1,
+    "w_box": 1.0,
+    "w_prior": 0.001,
+    "box": 3.0,
+    "amp_raw_max": 6.0,
+    "prune_g_m3": 0.001,
+    "rotate": true,
+    "lat": {
+      "cs": 2,
+      "smin": 0.5,
+      "span": 2.1
+    }
+  },
+  "support": "cloudy_slots"
+}

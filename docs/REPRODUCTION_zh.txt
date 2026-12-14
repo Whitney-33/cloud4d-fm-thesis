@@ -1,0 +1,124 @@
+Cloud4D 复现与运行说明
+
+项目：/home/yanshan/cloud4D
+官方代码：https://github.com/linjacob2/cloud4d
+代码提交：72a8c462d642b8c12eb9ee7d94cb3a5dd84b0db0
+论文：https://arxiv.org/html/2511.19431v2
+公开数据：https://huggingface.co/datasets/jacoblin/cloud4d
+数据版本：ce1860cb3b989dd515d24f7a9ec4c9863c931de4
+
+环境
+所有安装均在 yanshan 用户目录中完成，未使用 root/sudo。
+沿用已有的 /home/yanshan/miniconda3 作为启动 Python；按照官方 README，
+使用 uv 创建 /home/yanshan/cloud4D/.venv，Python 3.11。
+PyTorch 2.8.0+cu128、torchvision 0.23.0+cu128、xformers 0.0.32.post2、spconv-cu124 2.3.8。
+完整依赖版本见 requirements.lock.txt。重建环境可执行 bash scripts/setup_env.sh。
+无界面服务器使用 opencv-python-headless==4.11.0.86，安装在 .venv 内；支持读取 EXR，
+无需系统图形库。Matplotlib 保存 PNG，TensorBoard 在浏览器显示图片。
+需要激活环境时：
+  cd /home/yanshan/cloud4D
+  source scripts/env.sh
+
+调试任务
+短程 smoke 每阶段 10 步，检查前向、反向、验证和官方格式 checkpoint。
+debug 稳定性检查为 Terragen 1000 步、LES stage1 1500 步、LES stage2 1500 步，
+每 100 步验证并保存一次，batch size 始终为每 GPU 1。
+debug 是有限步数的调试任务，不承担论文正式训练；其精度不代表论文结果。
+该次调试已完成。2026-11-06 用户另行授权在单卡上运行原论文完整步数，见下方 full 说明。
+运行在独立进程会话中，断开终端/SSH 后继续运行。
+  python scripts/start.py debug --gpus 1 --devices 0
+同一 profile 已运行时会阻止重复启动。
+
+查看进度
+  python scripts/status.py debug
+  tail -f /home/yanshan/cloud4D/logs/debug.log
+  tail -f /home/yanshan/cloud4D/logs/data.log
+  watch -n 2 nvidia-smi
+最近一次运行目录记录在 logs/latest_debug_run.txt。
+每个 stage 子目录包含 arguments.json、metrics.jsonl、tensorboard/、
+validation_images/ 和 stage1_model_N.pth / stage2_model_N.pth。
+data/terragen_manifest.json 和 data/les_manifest.json 记录原始包 SHA256、
+六视图与体数据的样本配对、标定检查、样本体数据形状检查。
+
+TensorBoard
+已通过 scripts/tensorboard.py 启动为后台服务，监听 127.0.0.1:6006。
+服务未运行时可再次执行 python scripts/tensorboard.py。
+在你自己电脑的终端执行（服务器地址替换为平时 SSH 使用的地址或别名）：
+  ssh -N -L 6006:127.0.0.1:6006 yanshan@服务器地址
+然后浏览器打开 http://localhost:6006。
+Scalars 可看 train/total_loss 和 validation_sample/total_loss，
+以及 CBH、云层厚度、LWC、LWP 的误差曲线；Images 可看投影、
+三向累积体数据与云高对比图。W&B 默认离线保存，不需要登录账号。
+
+验证指标的含义
+训练期间 validation_sample 每次取一个验证 batch，用于调试和趋势观察，
+不是完整验证集平均值。多 GPU 时本地数值日志取各 rank 的平均。
+train.py 中 CBH 和 thickness 是以 km 表示的 L1 训练误差；
+LWP 单位 kg/m^2，LWC 单位 kg/m^3；这些损失包含无云像素。
+src/evaluate.py 提供独立、顺序、关闭数据增强的整个合成验证集评估。
+输出 metrics.json：LWC MAE (g/m^3)、LWP MAE (kg/m^2)、列占据 F1，
+以及仅在预测和 GT 同时有云的列上计算的 CBH/CTH MAE (m)。
+占据阈值为 1e-6 kg/m^3；阈值及匹配列数量记录在 JSON 中。
+CBH/CTH 在无匹配列时为 null，避免把缺失结果显示成 0 误差。
+验证例子（用实际已保存的 checkpoint 替换路径）：
+  python src/evaluate.py \
+    --data_dir data/synthetic/large_eddy_simulations \
+    --volume_dir data/synthetic/large_eddy_simulations/volumes \
+    --stage1_checkpoint /完整运行目录/stage1_les/stage1_model_1500.pth \
+    --stage2_checkpoint /完整运行目录/stage2_les/stage2_model_1500.pth \
+    --output /完整运行目录/evaluation
+只检查几个样本可加 --max-samples 5；省略该参数才评估所有验证样本。
+只评估 stage1 时省略 --stage2_checkpoint。
+Terragen 验证另加 --pretrain，并改为 terragen 目录和对应权重。
+metrics.json 的 complete 字段指明是否完成整个验证集。
+合成数据指标不等于论文 Table 1 的真实雷达指标，不应直接比较其数值。
+完整真实雷达指标还需要同地点雷达 GT、时间与空间匹配及原评估规则；
+公开数据说明只描述相机序列与标定，官方代码未提供雷达评估入口。
+
+原论文步数训练（当前单卡，日后四卡另起）
+配置逐项核查见 CONFIGURATION_AUDIT.txt。
+当前已获授权的单卡 full 任务使用以下命令从头启动：
+  python scripts/start.py full --gpus 1 --devices 0
+  python scripts/status.py full
+  tail -f logs/full.log
+最近一次完整步数运行目录记录在 logs/latest_full_run.txt。
+原论文完整训练步数与 full 参数如下：
+full 按论文和官方 README 依次执行：
+  Terragen stage1：20000 步，Adam，lr=1e-4，cosine；
+  LES stage1：40000 步，Adam，lr=1e-5，constant；
+  LES stage2：30000 步，Adam，lr=1e-5，constant。
+每 GPU 单次 microbatch=1。full 自动按 GPU 数选择累积次数：
+  单卡：累积4次；双卡：累积2次；四卡：累积1次。有效全局 batch 始终为4。
+20000/40000/30000 均为 optimizer 更新次数；单卡实际处理 80000/160000/120000 个样本。
+每累计4个样本，平均梯度后裁剪一次、更新一次、清零一次，cosine 只推进一次。
+不足4个样本的累积跨 epoch 保留；验证、checkpoint 和 TensorBoard Step 均按更新计数。
+train 曲线记录整个有效 batch 的平均损失，配图展示其中最后一个样本。
+对齐的是有效 batch 和样本总量；单卡/多卡的采样顺序和浮点归约并不逐位相同。
+full 使用官方 CLI 默认的 num_workers=4、每25步验证、每1000步保存。
+内部仍为官方 accelerate launch --config_file deepspeed_config.yaml，
+由 --num_processes 覆盖 GPU 数量，无需再改训练代码。
+full 每次创建新的 runs/full_时间戳，第一阶段不传 checkpoint。
+后两阶段只加载本次 full 运行前一阶段产生的权重，完全不读取 debug 权重。
+没有实现单卡到四卡的中途续训，也没有改变 checkpoint 格式。
+拿到四张卡且要另起四卡训练时，先停止仍在运行的本次 full，随后新建从头训练：
+  python scripts/stop.py full
+  python scripts/start.py full --gpus 4 --devices 0,1,2,3
+当前服务器只有一张卡，四卡真实并行吞吐和 NCCL 通信需分配四卡后确认。
+
+相对官方代码的必要修正与补充
+1. 验证开始调用 model.eval()，结束恢复 model.train()，避免验证随机丢相机。
+2. 显式执行论文附录要求的 gradient norm clipping=1；官方 YAML 内
+   DeepSpeed 的 clipping 配置在当前 MULTI_GPU 后端下不生效。
+3. 补充本地 JSONL/终端日志、TensorBoard、PNG、非有限 loss 检查和验证入口。
+4. 环境中将 GUI OpenCV 替换为 headless 版本，补齐骨干依赖及日志依赖。
+   固定 4.11.0.86：实测最新 5.0 wheel 的构建信息为 OpenEXR: NO，不能读取 LES。
+5. 关闭 Accelerate 对 scheduler 的按进程数重复推进，明确每次 optimizer
+   更新只推进一次 cosine，保证单卡与四卡均在 20000 次更新后衰减至 0。
+6. 完整训练采用 Accelerate 梯度累积；full 自动维持有效 batch=4，模型结构和
+   checkpoint 格式不变。旧的 batch=1 完整步数任务已停止并保留，新任务从头开始。
+保留原模型结构、网格分辨率、数据划分、损失权重和 checkpoint 字典格式。
+
+数据准备可重新运行：
+  python scripts/download_data.py --real-world
+已验证的合成数据会跳过；下载固定公开版本并校验 SHA256。
+真实相机序列用于以后模型推理，不作为训练 GT。

@@ -1,0 +1,28 @@
+{
+ "seed": 6419,
+ "lr": 3e-05,
+ "accumulation": 4,
+ "validate_every": 1000,
+ "source_std": 0.3,
+ "t_phys": 0.7,
+ "w_state": 1.0,
+ "physics": {
+  "cloud_hit": 1.0,
+  "cloud_miss": 2.0,
+  "clear": 0.35,
+  "lwp": 0.18,
+  "sparse": 0.01,
+  "under_weight": 1.5,
+  "peak_weight": 0.2
+ },
+ "arm": "fmpc",
+ "w_phys": 1.0,
+ "w_gate": 1.0,
+ "hypothesis": "FM-R-noprop: ablation of the final model FM-R (PROTOCOL 6.z.5 A3). Identical to fmr_pa except the learned proposal head is removed (rule anchors only: dilated + background); same flow, rollout, losses, schedule and LES-only selection",
+ "infer_source_std": 0.3,
+ "proposal": null,
+ "rollout": {
+  "steps": 4,
+  "grad_last": 4
+ }
+}

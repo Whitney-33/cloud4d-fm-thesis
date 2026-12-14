@@ -1,0 +1,374 @@
+diff --git a/src/models.py b/src/models.py
+index 2c9fd82..9eb6660 100644
+--- a/src/models.py
++++ b/src/models.py
+@@ -109,6 +109,17 @@ def make_binary_cloud(lwp, occupancy_logits, cloud_base_heights,
+         return coarse_clouds
+ 
+ 
++def lwp_preserving_lwc(logits, active_voxels, column_lwp, voxel_height):
++    """Distribute a column's LWP over its active heights and convert to LWC."""
++    has_support = active_voxels.any(dim=-1, keepdim=True)
++    masked_logits = logits.float().masked_fill(~active_voxels, -torch.inf)
++    # A fully masked column has no softmax distribution. Use finite inputs
++    # there, then zero its output along with every inactive voxel.
++    weights = torch.softmax(masked_logits.masked_fill(~has_support, 0.), dim=-1)
++    density_budget = column_lwp.float().clamp_min(0).unsqueeze(-1) / voxel_height
++    return (weights * density_budget).masked_fill(~active_voxels, 0.)
++
++
+ class Cloud4D(torch.nn.Module):
+     """Multi-stage model for 3D cloud volume prediction from stereo images.
+ 
+@@ -127,12 +138,13 @@ class Cloud4D(torch.nn.Module):
+     """
+ 
+     def __init__(self, stage, grid_shape, voxel_sizes, grid_ranges, stage1_2d_cloud_checkpoint=None,
+-                 stage2_3d_refine_checkpoint=None):
++                 stage2_3d_refine_checkpoint=None, *, stage2_lwp_conservation=False):
+         super(Cloud4D, self).__init__()
+ 
+         assert stage in [1, 2, 3]
+ 
+         self.stage = stage
++        self.stage2_lwp_conservation = stage2_lwp_conservation
+         self.grid_shape = grid_shape
+         self.voxel_sizes = voxel_sizes
+         self.grid_ranges = grid_ranges
+@@ -187,7 +199,7 @@ class Cloud4D(torch.nn.Module):
+         output['coarse_clouds'] = coarse_clouds
+         output['mask_from_dropped_cameras'] = all_valid_voxels
+ 
+-        mask_threshold = 1e-9
++        mask_threshold = 0. if self.stage2_lwp_conservation else 1e-9
+         mask_downsample_factor = 8
+         mask = (coarse_clouds > mask_threshold).float()
+         coarse_mask = torch.nn.functional.max_pool3d(mask, kernel_size=mask_downsample_factor, stride=mask_downsample_factor, padding=0)
+@@ -248,7 +260,11 @@ class Cloud4D(torch.nn.Module):
+ 
+             upsampled_dino_inputs = torch.cat(upsampled_dino_inputs, dim=0)
+ 
+-            dense_output, sparse_output = self.stage2_3d_refine(coarse_clouds, upsampled_dino_inputs, torch.cat((projection_indices, right_projection_indices), dim=1), all_valid_projection_indices, coarse_mask)
++            column_lwp = lwp_pred.squeeze(1) if self.stage2_lwp_conservation else None
++            dense_output, sparse_output = self.stage2_3d_refine(
++                coarse_clouds, upsampled_dino_inputs, all_projection_indices,
++                all_valid_projection_indices, coarse_mask, column_lwp=column_lwp,
++            )
+ 
+             if not self.training:
+                 dense_output = torch.clamp(dense_output, min=0.0)
+@@ -469,7 +485,8 @@ class Stage2_3DRefine(torch.nn.Module):
+             for param in self.sparse_3d_cnn.parameters():
+                 param.requires_grad = False
+ 
+-    def forward(self, input_volume, dino_features, projection_indices, valid_projection_indices, sparse_mask):
++    def forward(self, input_volume, dino_features, projection_indices, valid_projection_indices, sparse_mask,
++                *, column_lwp=None):
+         # DINO features are batch_size * num_views, dino_dim, height, width
+         _, dino_dim, h, w = dino_features.shape
+ 
+@@ -500,7 +517,10 @@ class Stage2_3DRefine(torch.nn.Module):
+ 
+         # Input volume is (batch_size, channel_size, x_dim, y_dim, z_dim)
+         # Want a list of coordinates that are (batch_size * x_dim * y_dim * z_dim, 4). Where the four channels are (batch_idx, x, y, z)
+-        channel_size = input_volume.shape[1]
++        if column_lwp is not None:
++            # Preserve the support of the 2D estimate: a column with no
++            # reconstructed coarse cloud stays empty, even inside a pooled block.
++            cloud_columns = (input_volume[:, 0] > 0).any(dim=-1, keepdim=True)
+         batch_idx = torch.arange(batch_size).view(batch_size, 1, 1, 1).repeat(1, x_dim, y_dim, z_dim)
+         x = torch.arange(x_dim).view(1, x_dim, 1, 1).repeat(batch_size, 1, y_dim, z_dim)
+         y = torch.arange(y_dim).view(1, 1, y_dim, 1).repeat(batch_size, x_dim, 1, z_dim)
+@@ -519,6 +539,12 @@ class Stage2_3DRefine(torch.nn.Module):
+         
+         output = self.sparse_3d_cnn(sparse_cnn_input)
+ 
++        if column_lwp is not None:
++            logits = input_volume.new_zeros((batch_size, x_dim, y_dim, z_dim))
++            logits[sparse_mask] = output.feats.squeeze(-1)
++            density = lwp_preserving_lwc(logits, sparse_mask & cloud_columns, column_lwp, self.voxel_sizes[-1])
++            return density.unsqueeze(1), density[sparse_mask].unsqueeze(-1)
++
+         # Skip connection
+         output = output.replace(output.feats + input_volume)
+         output = output.replace(torch.nn.functional.leaky_relu(output.feats))
+diff --git a/src/train.py b/src/train.py
+index d07d2b0..950fc97 100644
+--- a/src/train.py
++++ b/src/train.py
+@@ -6,11 +6,14 @@ The training uses distributed data parallelism via Accelerate and logs to W&B.
+ """
+ 
+ from accelerate import Accelerator
+-from accelerate.utils import DistributedDataParallelKwargs, InitProcessGroupKwargs, set_seed
++from accelerate.utils import DistributedDataParallelKwargs, InitProcessGroupKwargs, GradientAccumulationPlugin, set_seed
+ from datetime import timedelta
+ 
+ import os
+ import argparse
++import json
++import time
++from pathlib import Path
+ 
+ import numpy as np
+ import wandb
+@@ -18,6 +21,7 @@ from data import CloudDataset
+ import torch
+ import torch.utils.data as data
+ from matplotlib import pyplot as plt
++from torch.utils.tensorboard import SummaryWriter
+ 
+ from models import Cloud4D
+ from utils import (
+@@ -208,16 +212,56 @@ def apply_camera_visibility_mask(output_dict, batch):
+     batch['volumes'] = batch['volumes'] * mask
+ 
+ 
++def _backward_and_update(accelerator, model, optimizer, loss, max_grad_norm):
++    """Accumulate the mean gradient; clip/update/clear only at sync boundaries.
++
++    Must be called inside accelerator.accumulate(model). Accelerate.backward
++    divides loss by the accumulation count; do not divide it a second time.
++    The prepared optimizer suppresses step/zero_grad between update boundaries.
++    """
++    accelerator.backward(loss)
++    grad_norm = None
++    if accelerator.sync_gradients:
++        grad_norm = accelerator.clip_grad_norm_(model.parameters(), max_grad_norm)
++        if not torch.isfinite(grad_norm):
++            raise RuntimeError('Non-finite accumulated gradient norm')
++    optimizer.step()
++    optimizer.zero_grad()
++    return grad_norm
++
++
+ def train(args):
+     """Main training function."""
+     kwargs = DistributedDataParallelKwargs(find_unused_parameters=True)
+     timeout = InitProcessGroupKwargs(timeout=timedelta(minutes=3))
+ 
+-    accelerator = Accelerator(log_with="wandb", kwargs_handlers=[kwargs, timeout])
++    # Schedule is defined in optimizer updates (20k), independent of GPU count.
++    # Accelerate otherwise advances a prepared scheduler num_processes times.
++    # Carry partial accumulation windows across epoch boundaries (LES has 1370
++    # training samples), so every optimizer update always contains exactly G
++    # microbatches. The scheduler is advanced explicitly once per update.
++    if args.gradient_accumulation_steps < 1:
++        raise ValueError('gradient_accumulation_steps must be positive')
++    accumulation = GradientAccumulationPlugin(
++        num_steps=args.gradient_accumulation_steps,
++        sync_with_dataloader=False, adjust_scheduler=False,
++    )
++    accelerator = Accelerator(log_with="wandb", kwargs_handlers=[kwargs, timeout],
++                              gradient_accumulation_plugin=accumulation,
++                              step_scheduler_with_optimizer=False)
+     set_seed(1)
+ 
+     accelerator.init_trackers("predict_cloud_volume")
+     os.makedirs(args.checkpoint_path, exist_ok=True)
++    run_dir = Path(args.checkpoint_path)
++    writer = SummaryWriter(str(run_dir / 'tensorboard')) if accelerator.is_main_process else None
++    started = time.monotonic()
++    if accelerator.is_main_process:
++        (run_dir / 'arguments.json').write_text(json.dumps(vars(args), indent=2))
++        print(f'RUN stage={args.stage} pretrain={args.pretrain} processes={accelerator.num_processes} '
++              f'batch_per_gpu={args.batch_size} accumulation={accelerator.gradient_accumulation_steps} '
++              f'effective_global_batch={args.batch_size * accelerator.num_processes * accelerator.gradient_accumulation_steps} '
++              f'device={accelerator.device} stage2_lwp_conservation={args.stage2_lwp_conservation}', flush=True)
+ 
+     if args.pretrain:
+         # Synthetic Terragen data configuration
+@@ -256,6 +300,7 @@ def train(args):
+                                augmentations=False, exr_images=exr_images, downsample_factor=downsample_factor,
+                                scale_volumes=scale_volumes, grid_ranges=grid_ranges)
+     val_dataloader = data.DataLoader(val_dataset, batch_size=1, shuffle=True, num_workers=args.num_workers, pin_memory=True, persistent_workers=persistent_workers)
++    accelerator.print(f'DATA train={len(train_dataset)} validation={len(val_dataset)}')
+ 
+     left_projection_indices = train_dataset.left_pixel_coords
+     left_valid_projection_indices = train_dataset.left_valid_coords
+@@ -277,9 +322,33 @@ def train(args):
+ 
+     model = Cloud4D(args.stage, grid_shape, voxel_sizes, grid_ranges,
+                                stage1_2d_cloud_checkpoint=args.stage1_checkpoint,
+-                               stage2_3d_refine_checkpoint=args.stage2_checkpoint)
++                               stage2_3d_refine_checkpoint=args.stage2_checkpoint,
++                               stage2_lwp_conservation=args.stage2_lwp_conservation)
+ 
+     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
++    if accelerator.is_main_process:
++        runtime = dict(
++            num_processes=accelerator.num_processes,
++            mixed_precision=accelerator.mixed_precision,
++            gradient_accumulation_steps=accelerator.gradient_accumulation_steps,
++            sync_with_dataloader=False, step_unit='optimizer_update',
++            planned_microbatches=args.steps * accelerator.gradient_accumulation_steps,
++            planned_training_samples=args.steps * args.batch_size * accelerator.num_processes * accelerator.gradient_accumulation_steps,
++            batch_per_process=args.batch_size,
++            effective_global_batch=args.batch_size * accelerator.num_processes * accelerator.gradient_accumulation_steps,
++            optimizer='Adam', optimizer_defaults=optimizer.defaults,
++            stage2_lwp_conservation=args.stage2_lwp_conservation,
++            seed=1, max_grad_norm=args.max_grad_norm,
++            grid_shape=grid_shape, voxel_sizes=voxel_sizes, grid_ranges=grid_ranges,
++            train_samples=len(train_dataset), validation_samples=len(val_dataset),
++            trainable_parameters=sum(p.numel() for p in model.parameters() if p.requires_grad),
++            torch_version=torch.__version__, cuda_version=torch.version.cuda,
++            gpu_name=torch.cuda.get_device_name(accelerator.device),
++            first_stage_initialization='DINOv2/LoftUp pretrained backbones; Cloud4D heads initialized fresh'
++                if args.pretrain and args.stage1_checkpoint is None else 'previous phase checkpoint of this run',
++        )
++        (run_dir / 'runtime.json').write_text(json.dumps(runtime, indent=2) + '\n')
++        print('RUNTIME ' + json.dumps(runtime), flush=True)
+ 
+     keep_training = True
+     curr_step = 0
+@@ -295,6 +364,30 @@ def train(args):
+         )
+ 
+     device = accelerator.device
++    micro_step = 0
++    window_losses = None
++    window_count = 0
++    optimizer.zero_grad()
++    def record_metrics(values, current_step, prefix):
++        values = accelerator.reduce(torch.stack([v.detach().float() for v in values]), reduction='mean')
++        names = ['total_loss', 'cbh_mae_km', 'thickness_mae_km', 'lwc_mae_kg_m3', 'lwp_mae_kg_m2']
++        metrics = dict(zip(names, values.cpu().tolist()))
++        if prefix == 'train':
++            metrics['learning_rate'] = optimizer.param_groups[0]['lr']
++            metrics['gradient_norm'] = grad_norm.item()
++            metrics['micro_step'] = micro_step
++            metrics['microbatches_per_update'] = accelerator.gradient_accumulation_steps
++            metrics['effective_global_batch'] = args.batch_size * accelerator.num_processes * accelerator.gradient_accumulation_steps
++            metrics['training_samples_seen'] = micro_step * args.batch_size * accelerator.num_processes
++        if accelerator.is_main_process:
++            record = dict(step=current_step, split=prefix, elapsed_seconds=time.monotonic() - started,
++                          steps=args.steps, **metrics)
++            with (run_dir / 'metrics.jsonl').open('a') as f:
++                f.write(json.dumps(record) + '\n')
++            for name, value in metrics.items():
++                writer.add_scalar(f'{prefix}/{name}', value, current_step)
++            writer.flush()
++            print(json.dumps(record), flush=True)
+ 
+     while keep_training:
+         for batch in train_dataloader:
+@@ -306,30 +399,43 @@ def train(args):
+                 left_valid_projection_indices, right_valid_projection_indices, batch['volumes'], grid_shape
+             )
+ 
+-            optimizer.zero_grad()
+-
+-            output_dict = step(
+-                batch, args.stage, left_plucker_rays, right_plucker_rays,
+-                left_projection_indices, left_valid_projection_indices, left_grid_depths, model,
+-                right_projection_indices=right_projection_indices,
+-                left_camera_poses=left_camera_poses, left_camera_intrinsics=left_camera_intrinsics,
+-                right_camera_poses=right_camera_poses, right_camera_intrinsics=right_camera_intrinsics,
+-                right_valid_projection_indices=right_valid_projection_indices
+-            )
+-
+-            apply_camera_visibility_mask(output_dict, batch)
+-
+-            loss, cbh_loss, delta_height_loss, volume_loss, lwp_loss = get_all_losses(args, output_dict, batch['volumes'], voxel_sizes[0], start_height, not_in_all_2d)
+-
+-            accelerator.backward(loss)
+-            optimizer.step()
++            with accelerator.accumulate(model):
++                output_dict = step(
++                    batch, args.stage, left_plucker_rays, right_plucker_rays,
++                    left_projection_indices, left_valid_projection_indices, left_grid_depths, model,
++                    right_projection_indices=right_projection_indices,
++                    left_camera_poses=left_camera_poses, left_camera_intrinsics=left_camera_intrinsics,
++                    right_camera_poses=right_camera_poses, right_camera_intrinsics=right_camera_intrinsics,
++                    right_valid_projection_indices=right_valid_projection_indices
++                )
++
++                apply_camera_visibility_mask(output_dict, batch)
++                loss, cbh_loss, delta_height_loss, volume_loss, lwp_loss = get_all_losses(args, output_dict, batch['volumes'], voxel_sizes[0], start_height, not_in_all_2d)
++                if not torch.isfinite(loss):
++                    raise RuntimeError(f'Non-finite loss at update {curr_step + 1}, microbatch {micro_step + 1}')
++                vector = torch.stack([v.detach().float() for v in (loss, cbh_loss, delta_height_loss, volume_loss, lwp_loss)])
++                window_losses = vector if window_losses is None else window_losses + vector
++                window_count += 1
++                micro_step += 1
++                grad_norm = _backward_and_update(accelerator, model, optimizer, loss, args.max_grad_norm)
++
++            if not accelerator.sync_gradients:
++                continue
++            assert window_count == accelerator.gradient_accumulation_steps
++            # Log the mean over the complete effective batch; visualizations
++            # continue to show the final individual sample in that batch.
++            loss, cbh_loss, delta_height_loss, volume_loss, lwp_loss = window_losses / window_count
++            window_losses = None
++            window_count = 0
+ 
+             if args.pretrain:
+                 scheduler.step()
+ 
+             curr_step += 1
++            record_metrics([loss, cbh_loss, delta_height_loss, volume_loss, lwp_loss], curr_step, 'train')
+ 
+             if curr_step % args.validation_frequency == 0:
++                model.eval()
+                 with torch.no_grad():
+                     val_batch = next(iter(val_dataloader))
+ 
+@@ -349,6 +455,7 @@ def train(args):
+                     apply_camera_visibility_mask(val_output_dict, val_batch)
+ 
+                     val_loss, val_cbh_loss, val_delta_height_loss, val_volume_loss, val_lwp_loss = get_all_losses(args, val_output_dict, val_batch['volumes'], voxel_sizes[0], start_height, val_not_in_all_2d)
++                    record_metrics([val_loss, val_cbh_loss, val_delta_height_loss, val_volume_loss, val_lwp_loss], curr_step, 'validation_sample')
+ 
+                     # Visualization
+                     new_output_vol = output_dict['output_vol']
+@@ -389,6 +496,12 @@ def train(args):
+ 
+                     val_height_pred_fig = get_height_pred_figure(val_output_dict['cloud_base_heights'], val_output_dict['delta_heights_pred'], val_output_dict['lwp_pred'], val_output_dict['occupancy_logits'], val_batch['volumes'], val_output_dict['sampled_feature_height_slice'], voxel_size=voxel_sizes[-1])
+                     train_height_pred_fig = get_height_pred_figure(output_dict['cloud_base_heights'], output_dict['delta_heights_pred'], output_dict['lwp_pred'], output_dict['occupancy_logits'], batch['volumes'], output_dict['sampled_feature_height_slice'], voxel_size=voxel_sizes[-1])
++                    if accelerator.is_main_process:
++                        image_dir = run_dir / 'validation_images'
++                        image_dir.mkdir(exist_ok=True)
++                        for name, fig in [('projection', val_projection_fig), ('orthographic', val_orthographic_sum_fig), ('heights', val_height_pred_fig)]:
++                            fig.savefig(image_dir / f'{curr_step:06d}_{name}.png', dpi=100)
++                            writer.add_figure(f'validation/{name}', fig, curr_step, close=False)
+ 
+                     accelerator.log({
+                         'Training Total Loss': loss.item(),
+@@ -432,6 +545,8 @@ def train(args):
+                                 f'{args.checkpoint_path}/stage2_model_{curr_step}.pth')
+ 
+             if curr_step >= args.steps:
++                if writer is not None:
++                    writer.close()
+                 accelerator.end_training()
+                 keep_training = False
+                 break
+@@ -441,8 +556,10 @@ def train(args):
+ if __name__ == '__main__':
+     parser = argparse.ArgumentParser(description='Train the model')
+     parser.add_argument('--batch_size', type=int, default=1, help='input batch size for training (default: 1)')
++    parser.add_argument('--gradient_accumulation_steps', type=int, default=1, help='microbatches per optimizer update; --steps counts optimizer updates')
+     parser.add_argument('--steps', type=int, default=50000, help='number of steps to train (default: 10000)')
+     parser.add_argument('--lr', type=float, default=1e-5, help='learning rate (default: 1e-5)')
++    parser.add_argument('--max_grad_norm', type=float, default=1.0, help='gradient clipping norm from paper Appendix A')
+     parser.add_argument('--num-workers', type=int, default=4, help='number of workers to use for data loading (default: 4)')
+     parser.add_argument('--save-every', type=int, default=1000, help='how many steps to wait before saving the model (default: 1000)')
+     parser.add_argument('--validation_frequency', type=int, default=25, help='how many steps to wait before evaluating on validation set (default: 25)')
+@@ -455,6 +572,9 @@ if __name__ == '__main__':
+     parser.add_argument('--stage1_checkpoint', type=str, default=None, help='path to stage 1 checkpoint for resuming or initializing stage 2 (default: None)')
+     parser.add_argument('--stage2_checkpoint', type=str, default=None, help='path to stage 2 checkpoint for resuming (default: None)')
+ 
++    parser.add_argument('--stage2-lwp-conservation', action='store_true',
++                        help='Use a vertical softmax with a fixed Stage 1 LWP budget per column')
++
+     parser.add_argument('--checkpoint_path', type=str, help='path to save checkpoints', default='checkpoints')
+ 
+     parser.add_argument('--stage', type=int, help='1: train 2D cloud properties, 2: train 3D refinement', required=True)
+@@ -466,5 +586,7 @@ if __name__ == '__main__':
+     parser.add_argument('--data_dir', type=str, default=None, help='path to camera/image data directory')
+     parser.add_argument('--volume_dir', type=str, default=None, help='path to volume data directory')
+     args = parser.parse_args()
++    if args.stage2_lwp_conservation and (args.stage != 2 or args.pretrain or not args.stage1_checkpoint):
++        parser.error('--stage2-lwp-conservation requires Stage 2 on LES and a Stage 1 checkpoint')
+ 
+     train(args)

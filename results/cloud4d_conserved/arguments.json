@@ -1,0 +1,21 @@
+{
+  "batch_size": 1,
+  "gradient_accumulation_steps": 4,
+  "steps": 30000,
+  "lr": 1e-05,
+  "max_grad_norm": 1.0,
+  "num_workers": 4,
+  "save_every": 1000,
+  "validation_frequency": 25,
+  "cbh_lambda": 0.1,
+  "delta_height_lambda": 0.1,
+  "lwp_lambda": 1.0,
+  "stage1_checkpoint": "/home/yanshan/cloud4D/runs/full_20261106T182824Z/stage1_les/stage1_model_40000.pth",
+  "stage2_checkpoint": null,
+  "stage2_lwp_conservation": true,
+  "checkpoint_path": "/home/yanshan/cloud4D/runs/stage2_lwp_20261117T023147Z/stage2_les",
+  "stage": 2,
+  "pretrain": false,
+  "data_dir": "/home/yanshan/cloud4D/data/synthetic/large_eddy_simulations",
+  "volume_dir": "/home/yanshan/cloud4D/data/synthetic/large_eddy_simulations/volumes"
+}
