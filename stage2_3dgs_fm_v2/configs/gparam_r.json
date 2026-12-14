@@ -1,0 +1,27 @@
+{
+  "seed": 6419,
+  "lr": 3e-05,
+  "accumulation": 4,
+  "validate_every": 1000,
+  "w_state": 1.0,
+  "physics": {
+    "cloud_hit": 1.0,
+    "cloud_miss": 2.0,
+    "clear": 0.35,
+    "lwp": 0.18,
+    "sparse": 0.01,
+    "under_weight": 1.5,
+    "peak_weight": 0.2
+  },
+  "arm": "gparam",
+  "w_phys": 1.0,
+  "w_gate": 1.0,
+  "hypothesis": "G-param-R: matched no-flow ablation of FM-R (PROTOCOL 6.z.2). Identical to fmr_pa except the flow: one forward pass of the single-step head (same backbone, Stage 1 prior input, proposal head) trained with the FM-R objective terms: w_state 1.0 masked MSE to z1* (direct state regression in place of velocity regression), physics w 1.0 and gate focal w 1.0 on the predicted state | anchors: rule + learned proposal head (same locked head as fmr_pa / gphys_pa)",
+  "proposal": {
+    "path": "/home/yanshan/cloud4D/stage2_3dgs_fm_v2/runs/proposal/head_locked.pt",
+    "tau": 0.2,
+    "sha256": "dd01f5a7e45128c45a563d8775ead7b8e1224d623416d306c401038bd352b526"
+  },
+  "source_std": 1.0,
+  "t_phys": 0.7
+}

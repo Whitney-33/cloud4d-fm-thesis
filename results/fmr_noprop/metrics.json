@@ -1,0 +1,32 @@
+{
+  "samples": 1598,
+  "occ_f1": 0.6872852233676976,
+  "occ_counts": {
+    "n": 1598,
+    "tp": 500,
+    "fp": 234,
+    "fn": 221,
+    "tn": 643
+  },
+  "lwc_mae_g_m3": 0.010961394401183443,
+  "lwc_n_bins": 212534,
+  "lwc_n_samples": 1598,
+  "lwc_cloud_only_mae_g_m3": 0.22541634807483987,
+  "lwc_cloud_only_n_bins": 6824,
+  "lwc_cloud_only_n_samples": 721,
+  "lwc_cloud_only_mean_cloudnet_g_m3": 0.25044633175472003,
+  "lwc_cloud_only_relative_error_pct": 90.00584935522481,
+  "lwp_mae_kg_m2": 0.03171353265081576,
+  "cbh_mae_m": 279.90188568417386,
+  "cth_mae_m": 317.9164529026145,
+  "lwp_n_samples": 1598,
+  "cbh_n_samples": 505,
+  "cth_n_samples": 505,
+  "cbh_n_cloudnet_available": 728,
+  "cth_n_cloudnet_available": 728,
+  "available_samples": 1726,
+  "after_qc": 1598,
+  "complete": true,
+  "qc": "strict",
+  "occ_threshold_kg_m3": 0.0
+}

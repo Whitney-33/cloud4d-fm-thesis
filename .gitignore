@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.cache/
+logs/
+data/
+*.pt
+*.pth
+*.npz
+stage2_3dgs_fm_v2/runs/cache/
+stage2_3dgs_fm_v2/runs/targets_cs2/*.npz

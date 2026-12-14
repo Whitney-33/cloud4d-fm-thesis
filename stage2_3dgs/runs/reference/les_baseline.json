@@ -1,0 +1,27 @@
+{
+  "scenes": 153,
+  "columns": 4896,
+  "cloud_column_bins": 17451,
+  "cloud_voxels": 15007409,
+  "voxels": 979200000,
+  "units": "g/m3",
+  "grid": [
+    {
+      "cutoff_g_m3": 0.0,
+      "tp": 891,
+      "fp": 43,
+      "fn": 895,
+      "tn": 3067,
+      "f1": 0.6551470588235294,
+      "precision": 0.9539614561027837,
+      "recall": 0.4988801791713326,
+      "cloud_column_mae": 0.15290854122623324,
+      "cloud_volume_mae": 0.16336074326231723,
+      "all_volume_mae": 0.003106888647291124
+    }
+  ],
+  "plan_sha256": "34cd4a849f355213498671f4f0537f2d078154385043e850d450c9663c2052e7",
+  "stage2_sha256": "db86aa152ce8b21e7616301452b8aa1b120e1b344dface4c06cb353ea6cc232e",
+  "stage1_sha256": "83cb1add862660d8bd349974aa48261fa308bd4ab02e110133314f5aeabea0a2",
+  "model_source_sha256": "3fd1d584286415210bd6e50a7fa53531b5c443a01ea897427d1b714e21aa5141"
+}
