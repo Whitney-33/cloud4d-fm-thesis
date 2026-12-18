@@ -1,4 +1,4 @@
-"""Thesis tables: Cloud4D (LWP-conservation reproduction), FM-R and its three ablations on the real test set.
+"""Thesis tables: Cloud4D (LWP-conservation reproduction), VIP-CT, FM-R and its three ablations on the real test set.
 
 python tools/thesis_tables.py            (from the repository root, inside the project environment)
 
@@ -19,8 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import stage2_3dgs_fm_v2.scripts.real_compare as RC  # noqa: E402
 
-MODELS = [('cloud4d_conserved', 'Cloud4D (LWP conservation)'), ('fmr_pa', 'FM-R (ours)'),
-          ('gparam_r', 'A1: no flow matching'), ('fmr_vox', 'A2: voxel field'), ('fmr_noprop', 'A3: no proposal head')]
+MODELS = [('cloud4d_conserved', 'Cloud4D (LWP conservation)'), ('vipct', 'VIP-CT (0.2 g/m3 floor)'), ('fmr_pa', 'FM-R (ours)'),
+          ('gparam_r', 'A1: no flow matching'), ('fmr_vox', 'A2: voxel field'), ('fmr_noprop', 'A3: no proposal head'),
+          ('vipct_raw', 'VIP-CT without floor (supplementary)')]
 MAIN = [('lwc_cloud_only_mae_g_m3', 'LWC MAE, cloudy bins (g/m3)', True), ('occ_f1', 'Occupancy F1', False),
         ('lwp_mae_kg_m2', 'LWP MAE, all samples (kg/m2)', True), ('cbh_mae_m', 'CBH MAE (m)', True),
         ('cth_mae_m', 'CTH MAE (m)', True)]
