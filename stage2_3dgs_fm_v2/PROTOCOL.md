@@ -56,7 +56,7 @@
 - 判定：T1 云内 2×2 柱 LWC MAE ≤ 0.035 g/m³ 且强云峰值还原（预测均值/真值均值）≥ 0.85 为通过；
   T1 通过而 T2 明显不达标判为锚点问题；T1 不通过判为解码器问题。任一失败即停止并出诊断。
 
-## 6. 最终目标（2026-12-07 用户确认）
+## 6. 最终目标（2026-12-07 确认）
 
 真实测试集 `real_eval_strict`（1,598 样本、6,824 个观测有云高度格）上，三组（FM、G-phys、G-param）
 下表 5 项指标都必须优于 Cloud4D LWP 守恒版（`MAIN_COMPARISON.json`，
@@ -64,13 +64,13 @@
 
 | 指标 | 守恒版（需超过） | revision3（参考） | revision3 是否已超过 |
 |---|---:|---:|---|
-| 有云高度 LWC MAE（g/m³） | 0.22962 | 0.22456 | 是（用户目标 < 0.21） |
+| 有云高度 LWC MAE（g/m³） | 0.22962 | 0.22456 | 是（目标 < 0.21） |
 | 柱占据 F1 | 0.62174 | 0.66253 | 是 |
 | LWP MAE（kg/m²） | 0.030252 | 0.031698 | 否 |
 | CBH MAE（m） | 322.4 | 253.2 | 是 |
 | CTH MAE（m） | 312.4 | 335.7 | 否 |
 
-- 全体素 LWC MAE 与强云柱峰值 MAE 不作为达标要求（2026-12-07 用户确认）。
+- 全体素 LWC MAE 与强云柱峰值 MAE 不作为达标要求（2026-12-07 确认）。
 - 各组的推理后处理（LWP 守恒、截断阈值、gate 阈值、垂直压缩等）对三组一视同仁，
   且只依据 `LES_val` / `LES_val_shifted` 选定；不得依据真实测试结果调整。
 - 阶段 4 扩展为三组等步数长训（上限 30,000 步，每 1,000 步验证，早停规则相同）。
@@ -217,7 +217,7 @@ Note: written after the 5,000-update LES results of all arms were seen (LES only
     - This differs from the earlier `fmpc_pa` screen, which also had physics w 0.2, t > 0.7 only, and no gate focal.
     - Code: `models/losses.py` (cfg `endpoint` = `one_step`). Checked on two LES train scenes: FM-R loss unchanged within GPU
       nondeterminism (relative 6e-5), A4 flow-loss terms equal to FM-R's.
-  - Order: A2 first, the rest only after the user says to start.
+  - Order: A2 first, the rest only after an explicit go-ahead.
 - The G-phys-based `gvox_pa` was stopped at update ~7125 (weights to 7000) and is not reported.
 - Ablation results never change the final model.
 - Amendment 2026-12-13 (reproduction tolerance, user decision): the A2 `fmr_vox` lock (best step 28000) failed the

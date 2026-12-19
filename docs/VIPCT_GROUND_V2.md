@@ -1,7 +1,7 @@
 # VIP-CT ground-camera adaptation, v2
 
-The task is the Cloud4D six-camera LWC reconstruction task, as confirmed by the
-user. Keep the fixed 1,598 real evaluation IDs, all six original cameras, the
+The task is the Cloud4D six-camera LWC reconstruction task.
+Keep the fixed 1,598 real evaluation IDs, all six original cameras, the
 published `.npy` calibration and the four radar-adjacent columns. The 239 profiles
 selected by Cloud4D test error are descriptive only, not the main benchmark.
 
@@ -32,6 +32,11 @@ selected by Cloud4D test error are descriptive only, not the main benchmark.
    Values at or below the chosen floor become zero **before** the four-column
    average. This is explicit model postprocessing, not a change in observation
    filtering or a cutoff fitted to real test errors.
+
+   **Update (2026-12-19):** this grid selected 0.2 and has no value between 0.1 and 0.2. After the real evaluation at
+   0.2, a refined grid `[.05, .075, .1, .15, .2]` was scored on the same LES queries with the same rule. It selects
+   **0.15 g/m³** (voxel F1 0.393, against 0.384 at 0.2), which is now the main setting. All six real-data
+   results, including no floor, are in `results/vipct_sweep/`.
 
 The real evaluation writes both `real_eval_strict_raw` (nonnegative regression,
 same zero occupancy threshold as v1) and `real_eval_strict` (validation-selected

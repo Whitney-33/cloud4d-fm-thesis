@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import stage2_3dgs_fm_v2.scripts.real_compare as RC  # noqa: E402
 
-MODELS = [('cloud4d_conserved', 'Cloud4D (LWP conservation)'), ('vipct', 'VIP-CT (0.2 g/m3 floor)'), ('fmr_pa', 'FM-R (ours)'),
+MODELS = [('cloud4d_conserved', 'Cloud4D (LWP conservation)'), ('vipct', 'VIP-CT (0.15 g/m3 floor)'), ('fmr_pa', 'FM-R (ours)'),
           ('gparam_r', 'A1: no flow matching'), ('fmr_vox', 'A2: voxel field'), ('fmr_noprop', 'A3: no proposal head'),
           ('fmr_noroll', 'A4: no rollout supervision'),
           ('vipct_raw', 'VIP-CT without floor (supplementary)')]
@@ -36,16 +36,23 @@ HEIGHT = [('cbh_t001_mae_m', 'CBH MAE, 0.01 g/m3 boundary (m)', True),
 
 def tables(ids, days):
     out = {}
+    truth = None
     with tempfile.TemporaryDirectory() as tmp:
         for name, _ in MODELS:
             d = Path(tmp) / name
             with tarfile.open(ROOT / 'results' / name / 'samples.tar.gz') as tar:
                 tar.extractall(d, filter='data')
-            out[name] = RC.load(d / 'real_eval_strict', ids, days)[0]
+            out[name], reference = RC.load(d / 'real_eval_strict', ids, days)
+            if truth is None:
+                truth = reference
+            elif truth != reference:
+                raise ValueError(f'{name}: Cloudnet reference mismatch')
     return out
 
 
 def main():
+    if RC.read(ROOT / 'results/vipct/config.json')['density_cutoff_g_m3'] != .15:
+        raise ValueError('The primary VIP-CT archive must use 0.15 g/m³')
     ids = RC.read(RC.REFERENCE / 'sample_ids.json')
     days = sorted({s[:8] for s in ids})
     t = tables(ids, days)
@@ -57,7 +64,9 @@ def main():
     for name, _ in MODELS:
         s = t[name].sum(0)
         point[name] = {k: float(v) for g, f in groups for (k, _, _), v in zip(g, f(s))}
-        point[name].update(tp=int(s[2]), fp=int(s[3]), fn=int(s[4]))
+        point[name].update(tp=int(s[2]), fp=int(s[3]), fn=int(s[4]), cbh_n=int(s[8]), cth_n=int(s[10]),
+                           tp_valid_bins=int(s[12]), pred_cloudy_n=int(s[16]), obs_cloudy_n=int(s[18]),
+                           cbh_t001_n=int(s[20]))
     for name, _ in MODELS:
         if name == 'fmr_pa':
             continue
@@ -82,7 +91,11 @@ def main():
             md.append(f'| {label} | ' + ' | '.join(fmt(point[n][k]) for n, _ in MODELS) + ' |')
     md.append('| TP / FP / FN | ' + ' | '.join(f"{point[n]['tp']} / {point[n]['fp']} / {point[n]['fn']}"
                                                for n, _ in MODELS) + ' |')
-    md += ['', '| FM-R vs | ' + ' | '.join(l for g, _ in groups for _, l, _ in g) + ' |', '|---|' + '---|' * 11]
+    for key, title in [('cbh_n', 'CBH samples'), ('cth_n', 'CTH samples'), ('pred_cloudy_n', 'Predicted-cloudy samples'),
+                       ('tp_valid_bins', 'Valid bins in TP samples')]:
+        md.append('| ' + title + ' | ' + ' | '.join(str(point[n][key]) for n, _ in MODELS) + ' |')
+    md += ['', '[VIP-CT threshold sweep](vipct_sweep/README.md) · [All model metrics (CSV)](vipct_sweep/vipct_main.csv)',
+           '', '| FM-R vs | ' + ' | '.join(l for g, _ in groups for _, l, _ in g) + ' |', '|---|' + '---|' * 11]
     for n, label in MODELS:
         if n == 'fmr_pa':
             continue

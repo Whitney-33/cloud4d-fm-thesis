@@ -51,8 +51,9 @@ LWC at query points. It does not use the Cloud4D Stage 1.
 
 - Training: Terragen, then LES, with MSE loss, Adam at LR 5e-5 and gradient clipping at 1. The checkpoint is chosen on
   LES validation (step 32,000).
-- Post-processing: voxels with LWC ≤ 0.2 g/m³ are set to zero before the four radar columns are averaged. This floor was
-  chosen on LES validation by voxel F1. Results without it are in `results/vipct_raw/`.
+- Post-processing: voxels with LWC ≤ 0.15 g/m³ are set to zero before the four radar columns are averaged. This floor has
+  the highest voxel F1 among the candidates on LES validation. Results for six floors, including none, are in
+  [`results/vipct_sweep/`](results/vipct_sweep/README.md) and section 2.3.
 - This is a **local adaptation**. The space-carving mask of the original VIP-CT is not used. Details: `docs/VIPCT_REPRODUCTION.md`, `docs/VIPCT_GROUND_V2.md`.
 
 ### 1.4 FM-R
@@ -156,7 +157,7 @@ early-stopping rule at step 6,000. It was below FM-R on LES at each of its six v
 
 | Model | LWC MAE (g/m³) ↓ | LWP MAE (kg/m²) ↓ | F1 ↑ | CBH MAE (m) ↓ | CTH MAE (m) ↓ |
 |---|---:|---:|---:|---:|---:|
-| VIP-CT | 0.0388 | 0.0821 | 0.374 | 426.4 | 650.9 |
+| VIP-CT | 0.0373 | 0.0832 | 0.541 | 422.8 | 707.6 |
 | Cloud4D | 0.0302 | 0.0632 | 0.622 | 322.4 | **312.4** |
 | **FM-R (ours)** | **0.0268** | **0.0490** | **0.693** | 266.6 | 326.2 |
 | A1: no flow matching | 0.0304 | 0.0560 | 0.676 | **220.9** | 314.8 |
@@ -172,7 +173,7 @@ All rows are our own runs: Cloud4D is the LWP-conserving reproduction (1.2) and 
 | FM-R vs | LWC (g/m³) | LWP (kg/m²) | F1 | CBH (m) | CTH (m) |
 |---|---|---|---|---|---|
 | Cloud4D | +0.0035 [+0.0008, +0.0070] * | +0.0142 [+0.0039, +0.0280] * | +0.071 [+0.008, +0.128] * | +55.8 [+32.0, +77.9] * | −13.8 [−44.0, +6.9] |
-| VIP-CT | +0.0121 [−0.0065, +0.0297] | +0.0332 [+0.0065, +0.0716] * | +0.319 [+0.155, +0.552] * | +159.8 [−32.9, +443] | +324.7 [−49.1, +628] |
+| VIP-CT | +0.0106 [−0.0051, +0.0279] | +0.0342 [+0.0094, +0.0773] * | +0.152 [+0.009, +0.382] * | +156.2 [+6.5, +322.6] * | +381.4 [+98.7, +624.5] * |
 | A1: no flow matching | +0.0036 [+0.0021, +0.0057] * | +0.0070 [+0.0023, +0.0129] * | +0.017 [−0.011, +0.043] | −45.7 [−72.8, −16.3] * | −11.5 [−26.4, +1.8] |
 | A2: voxel field | +0.0015 [+0.0005, +0.0027] * | +0.0042 [+0.0019, +0.0066] * | +0.025 [+0.005, +0.042] * | −7.5 [−19.1, +0.0] | +11.0 [−18.8, +34.7] |
 | A3: no proposal head | +0.0019 [+0.0007, +0.0041] * | +0.0034 [+0.0007, +0.0080] * | +0.006 [−0.006, +0.024] | +13.3 [+0.6, +31.3] * | −8.3 [−21.5, +4.8] |
@@ -184,9 +185,11 @@ contrasts, not strictly matched samples.
 **Reading the results**
 
 - **FM-R vs Cloud4D**: LWC, LWP, F1 and CBH are significantly better; CTH is not significantly different.
-- **FM-R vs VIP-CT**: LWP and F1 are significantly better. LWC, CBH and CTH favour FM-R but are not significant: VIP-CT
-  detects only 173 of 721 cloudy samples, and those three metrics are scored on these detections only.
-- **VIP-CT without the 0.2 g/m³ floor** calls all 1,598 samples cloudy (877 false positives), so its F1 of 0.622 is degenerate.
+- **FM-R vs VIP-CT**: LWP, F1, CBH and CTH are significantly better; the F1 and CBH intervals only just exclude 0. LWC favours
+  FM-R but is not significant. VIP-CT detects 295 of 721 cloudy samples, and its LWC, CBH and CTH are scored on
+  these detections only.
+- **VIP-CT depends strongly on its density floor** (section 2.3). With a floor of 0.075 g/m³ its F1 on the real test set is 0.731,
+  above FM-R's 0.693 (not a significant difference). That value is not used because the floor is chosen on LES only.
 - **A1, flow matching**: removing it significantly worsens LWC and LWP. The single-step regressor has a better CBH at threshold 0.
   With a 0.01 g/m³ cloud boundary the two are equal (207 m vs 208 m), which suggests the gap comes from very weak LWC.
 - **A2, 3D Gaussians vs voxels**: voxels are significantly worse in LWC, LWP and F1; the heights are tied.
@@ -199,7 +202,68 @@ contrasts, not strictly matched samples.
 - **A1 and A4 together**: flow matching without rollout supervision (A4) has larger CBH and CTH errors than no flow at all (A1),
   so the benefit of the flow in FM-R depends on the rollout.
 
-### 2.3 Full table
+### 2.3 VIP-CT density floor
+
+All rows come from one forward pass. Only the 0.15 g/m³ row enters the main table; the others are a sensitivity analysis.
+
+| Floor (g/m³) | Voxel F1, LES validation | LWC MAE (g/m³) | LWP MAE (kg/m²) | F1 | CBH MAE (m) | CTH MAE (m) | TP / FP / FN |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| none | 0.031 | 0.0436 | 0.0743 | 0.622 | 1106.9 | 2581.2 | 721 / 877 / 0 |
+| 0.05 | 0.299 | 0.0387 | 0.0712 | 0.706 | 474.6 | 824.3 | 661 / 490 / 60 |
+| 0.075 | 0.343 | 0.0374 | 0.0769 | 0.731 | 395.8 | 758.0 | 573 / 274 / 148 |
+| 0.10 | 0.369 | 0.0364 | 0.0800 | 0.700 | 382.3 | 714.7 | 482 / 175 / 239 |
+| **0.15 (main)** | **0.393** | 0.0373 | 0.0832 | 0.541 | 422.8 | 707.6 | 295 / 75 / 426 |
+| 0.20 | 0.384 | 0.0388 | 0.0821 | 0.374 | 426.4 | 650.9 | 173 / 30 / 548 |
+
+Without a floor, VIP-CT calls all 1,598 samples cloudy, so its F1 of 0.622 is degenerate.
+
+### 2.4 Visual comparison
+
+Three scenes with a Sentinel-2 overpass, seen from the satellite direction. The cyan outline encloses every viewing ray with LWC > 0.
+Thin cloud is brightened for display, equally for all models.
+
+![Sentinel-2, Cloud4D, VIP-CT and FM-R for three scenes](docs/figures/previews/satellite_view.jpg)
+
+Overlap (Dice) of the LWC > 0 footprint with the Sentinel-2 cloud mask, inside a common area:
+
+| Scene (UTC) | VIP-CT | Cloud4D | FM-R |
+|---|---:|---:|---:|
+| 2023-07-05 11:17 | 0.001 | 0.559 | **0.636** |
+| 2023-07-23 11:27 | 0.264 | 0.648 | **0.785** |
+| 2023-09-23 11:17 | 0.333 | 0.393 | **0.508** |
+
+These are three scenes, so the scores illustrate the figure and are not a benchmark. VIP-CT is again sensitive to its floor: at
+0.05 g/m³ its mean Dice is 0.682, against 0.643 for FM-R ([all floors](docs/figures/vipct_thresholds/by_scene.csv)).
+
+<details>
+<summary>Footprints against the Sentinel-2 cloud mask (renders without display enhancement)</summary>
+
+![Footprints and Dice scores](docs/figures/previews/footprints.jpg)
+</details>
+
+<details>
+<summary>3D structure</summary>
+
+![Oblique 3D view](docs/figures/previews/volume.jpg)
+</details>
+
+<details>
+<summary>LWC seen from the side, from above, and in a vertical slice</summary>
+
+![Maximum LWC along y](docs/figures/previews/side.jpg)
+![Maximum LWC along z](docs/figures/previews/top.jpg)
+![Vertical slice](docs/figures/previews/section.jpg)
+</details>
+
+<details>
+<summary>VIP-CT footprint at five density floors</summary>
+
+![VIP-CT agreement with the cloud mask at five floors](docs/figures/previews/threshold_agreement.jpg)
+</details>
+
+Full-resolution figures and every single panel are in [`docs/figures/`](docs/figures/README.md).
+
+### 2.5 Full table
 
 `results/thesis_tables.md` (regenerate with `python tools/thesis_tables.py`) also contains:
 
@@ -236,12 +300,16 @@ stage2_3dgs_fm_v2/       FM-R and ablations
   scripts/lock_final.py    lock checkpoint + post-processing on LES
   scripts/real_eval.py     single locked real-world evaluation
   scripts/real_compare.py  paired bootstrap comparison
+  scripts/vipct_real_sweep.py    VIP-CT scores at six density floors (released columns or a new GPU pass)
+  scripts/vipct_threshold_les.py  choice of the VIP-CT floor on LES validation
   scripts/run_ablation.sh  full chain for one config
   configs/                 fmr_pa (FM-R), gparam_r (A1), fmr_vox (A2), fmr_noprop (A3), fmr_noroll (A4)
   runs/                    small records only: norm.json, locked.json, LES selection histories
 results/                 real-test metrics, predictions and per-sample outputs (samples.tar.gz) per model
 tools/thesis_tables.py   regenerates the tables above from results/
 docs/                    upstream Cloud4D README, Cloud4D reproduction notes (Chinese), VIP-CT notes
+docs/figures/            comparison figures and single panels
+tests/                   check of the VIP-CT threshold order and units
 ```
 
 ---
@@ -290,6 +358,9 @@ source stage2_3dgs_fm_v2/env.sh
 # regenerate the thesis tables from the released per-sample outputs (no GPU, no data needed)
 python tools/thesis_tables.py
 
+# rescore VIP-CT at all six density floors (no GPU, no data needed)
+python -m stage2_3dgs_fm_v2.scripts.vipct_real_sweep
+
 # real-world evaluation of a locked model (needs weights + data)
 python -m stage2_3dgs_fm_v2.scripts.real_eval fmr_pa
 
@@ -314,7 +385,7 @@ bash scripts/train_vipct_ground_v2.sh
   Clone to the same path, or edit those entries. `lock_final.py` asserts that a checkpoint's stored config equals the config file.
 - **Code scope**: only the files that the FM-R pipeline imports are kept from the earlier packages
   (`stage2_3dgs/`, `stage2_3dgs_fm/`), unchanged. Exploratory scripts (diagnostics, alternative real-world readouts
-  that were not adopted, satellite visualisation) are not included.
+  that were not adopted) and the plotting scripts for `docs/figures/` are not included.
 - **VIP-CT evaluation**: `results/vipct/protocol.json` pins the hash of an earlier `src/evaluate_real.py`, so
   `vipct_baseline.py` refuses to re-evaluate the released checkpoint with the current file. Re-scoring all 1,598 stored VIP-CT
   columns with the current scorer gave identical records. After a full evaluation the script also builds a legacy
@@ -331,3 +402,4 @@ bash scripts/train_vipct_ground_v2.sh
 - Uses DINOv2, LoftUp, spconv, xformers and Triton, plus Meta's [`flow_matching`](https://github.com/facebookresearch/flow_matching) (CC BY-NC 4.0, installed separately).
 - VIP-CT: official code by Ronen et al., Apache License 2.0, not redistributed here (cloned separately).
 - Cloudnet data: ACTRIS Cloudnet, Chilbolton site (CC BY 4.0).
+- Satellite images in `docs/figures/`: contains modified Copernicus Sentinel data [2023].

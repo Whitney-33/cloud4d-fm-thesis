@@ -12,7 +12,6 @@ import numpy as np
 
 import stage2_3dgs_fm_v2  # noqa: F401
 from stage2_3dgs_fm_v2 import RUNS
-from stage2_3dgs_fm_v2.scripts.train import read, write
 from stage2_3dgs.paths import BASELINE, REFERENCE, RUNS as OLD_RUNS
 
 B, SEED = 10000, 6419
@@ -45,6 +44,10 @@ HEIGHT_T = [('cbh_t001_mae_m', 'CBH MAE（≥0.01 g/m³，同口径）(m)', True
 NAMES = {'conserved': 'Cloud4D', 'revision3': 'revision3（参考）', 'fmr_pa': 'FM-R', 'gphys_pa': 'G-phys', 'gparam_r': 'G-param-R（无流消融）',
          'gparam_pa': 'G-param', 'gvox_pa': 'G-vox（体素消融）', 'fmr_vox': 'FM-R-vox（A2 体素消融）',
          'fmr_noprop': 'FM-R-noprop（A3 无 proposal）', 'fmr_noroll': 'FM-R-noroll（A4 无 rollout）'}
+
+
+def read(path):
+    return json.loads(Path(path).read_text())
 
 
 def finite(x):
@@ -122,6 +125,7 @@ def load(directory, ids, days):
 
 
 def main():
+    from stage2_3dgs_fm_v2.scripts.train import write
     ids = read(REFERENCE / 'sample_ids.json')
     assert len(ids) == len(set(ids)) == 1598
     days = sorted({sid[:8] for sid in ids})

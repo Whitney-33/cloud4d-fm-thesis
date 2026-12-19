@@ -8,7 +8,7 @@ Cloud4D 复现与运行说明
 数据版本：ce1860cb3b989dd515d24f7a9ec4c9863c931de4
 
 环境
-所有安装均在 yanshan 用户目录中完成，未使用 root/sudo。
+所有安装均在 用户目录中完成，未使用 root/sudo。
 沿用已有的 /home/yanshan/miniconda3 作为启动 Python；按照官方 README，
 使用 uv 创建 /home/yanshan/cloud4D/.venv，Python 3.11。
 PyTorch 2.8.0+cu128、torchvision 0.23.0+cu128、xformers 0.0.32.post2、spconv-cu124 2.3.8。
@@ -24,7 +24,7 @@ PyTorch 2.8.0+cu128、torchvision 0.23.0+cu128、xformers 0.0.32.post2、spconv-
 debug 稳定性检查为 Terragen 1000 步、LES stage1 1500 步、LES stage2 1500 步，
 每 100 步验证并保存一次，batch size 始终为每 GPU 1。
 debug 是有限步数的调试任务，不承担论文正式训练；其精度不代表论文结果。
-该次调试已完成。2026-11-06 用户另行授权在单卡上运行原论文完整步数，见下方 full 说明。
+该次调试已完成。2026-11-06 起在单卡上运行原论文完整步数，见下方 full 说明。
 运行在独立进程会话中，断开终端/SSH 后继续运行。
   python scripts/start.py debug --gpus 1 --devices 0
 同一 profile 已运行时会阻止重复启动。

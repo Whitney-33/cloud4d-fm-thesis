@@ -9,3 +9,7 @@ data/
 *.npz
 stage2_3dgs_fm_v2/runs/cache/
 stage2_3dgs_fm_v2/runs/targets_cs2/*.npz
+!results/vipct_sweep/**/*.npz
+# Raster copies of the PNG figures, and a subset of lwc_comparison/coverage.csv
+docs/figures/**/*.pdf
+docs/figures/lwc_comparison/locked_only/

@@ -1,6 +1,12 @@
 {
-  "checkpoint": "/home/yanshan/cloud4D/runs/vipct_ground_v2_20261122T123839Z/large_eddy_simulations_best.pt",
+  "raw": "results/vipct_sweep/four_columns.npz",
+  "raw_sha256": "622fd533f8b62bce687d4d79705405c691da99f3dcd90d1daac742702b638376",
+  "checkpoint": "runs/vipct_ground_v2_20261122T123839Z/large_eddy_simulations_best.pt",
   "checkpoint_sha256": "718e087587fd2e256107c0d28b193e7ba7eb8fdcd43688c52db22fc10ddd0ec1",
+  "testset_sha256": "1f926180f0ae3f1cdbedfb807d7a8f0c8f6e92ba2322bac11dd607b819e6509b",
+  "scorer_sha256": "85e3dd31267219da13be11d3e9ce075dff9669ce341e25bd84908c7a0174bef5",
+  "archived_scorer_sha256": "7552caa12fd05e5205471deb7f27a24c89573b9145fd4a2dacee6fc182e9b164",
+  "archived_scoring_replay_exact": true,
   "sample_ids": [
     "20230705_100045",
     "20230705_100115",
@@ -1601,7 +1607,26 @@
     "20230923_125845",
     "20230923_125915"
   ],
+  "radar_indices": [
+    [
+      99,
+      99
+    ],
+    [
+      99,
+      100
+    ],
+    [
+      100,
+      99
+    ],
+    [
+      100,
+      100
+    ]
+  ],
   "threshold": 0.0,
-  "density_cutoff_g_m3": 0.2,
-  "protocol": "Official VIP-CT local Cloud4D adaptation"
+  "rule": "Keep LWC > cutoff in g/m3 per voxel, average four columns, convert to kg/m2 for LWP only.",
+  "density_cutoff_g_m3": 0.15,
+  "main": true
 }
