@@ -9,6 +9,9 @@ FM     : w_state * masked MSE(v, z1 - z0) + w_phys * 1[t > t_phys] * physics(ren
 FM-R   : (cfg 'rollout') w_state * masked MSE(v, z1 - z0)
          + w_phys * physics(render(zR)) + w_gate * focal(gate(zR), cloudy-slot label),
          zR = S-step Euler ODE from z0 = z_prior + source_std * N(0, 1) (the inference sampler)
+FM-R-noroll: (cfg 'endpoint' = 'one_step', PROTOCOL 6.z.5 A4) FM-R with the rollout removed: the same physics and
+         gate focal terms with the same weights on every sample, but applied to the one-step endpoint
+         estimate z_t + (1-t) v of the flow-loss forward instead of the 4-step state zR
 The masked MSE is identical for G-param and FM: non-gate channels on target-active
 slots, the gate channel (+-1 normalized) on every reachable slot.
 """
@@ -128,6 +131,14 @@ def arm_loss(model, ctx, truth, target, cfg, scales, generator=None):
             label = cloudy_slot_label(truth, ctx['cells'])
             gate_focal = focal(f.gate_logit(zr), label)
             diag.update(rollout_on_k=int((f.gate_logit(zr) > 0).sum()) / 1000)
+        elif cfg.get('endpoint') == 'one_step':
+            # A4 (FM-R-noroll): FM-R's terminal objective, unchanged, on the one-step endpoint estimate.
+            ze = zt + (1 - t) * v
+            vol, amp, _ = f.render(ze, ctx['cells'])
+            phys_raw, phys_w, _ = physics(vol, truth, ctx['coarse'], amp, cfg['physics'], scales)
+            phys_w = phys_w * cfg['w_phys']
+            gate_focal = focal(f.gate_logit(ze), cloudy_slot_label(truth, ctx['cells']))
+            diag.update(endpoint_on_k=int((f.gate_logit(ze) > 0).sum()) / 1000)
         elif float(t) > cfg['t_phys']:
             vol, amp, _ = f.render(zt + (1 - t) * v, ctx['cells'])
             phys_raw, phys_w, _ = physics(vol, truth, ctx['coarse'], amp, cfg['physics'], scales)

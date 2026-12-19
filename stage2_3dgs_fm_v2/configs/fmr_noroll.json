@@ -1,0 +1,30 @@
+{
+ "seed": 6419,
+ "lr": 3e-05,
+ "accumulation": 4,
+ "validate_every": 1000,
+ "source_std": 0.3,
+ "t_phys": 0.7,
+ "w_state": 1.0,
+ "physics": {
+  "cloud_hit": 1.0,
+  "cloud_miss": 2.0,
+  "clear": 0.35,
+  "lwp": 0.18,
+  "sparse": 0.01,
+  "under_weight": 1.5,
+  "peak_weight": 0.2
+ },
+ "arm": "fmpc",
+ "w_phys": 1.0,
+ "w_gate": 1.0,
+ "hypothesis": "FM-R-noroll: ablation of the final model FM-R (PROTOCOL 6.z.5 A4). Identical to fmr_pa except the 4-step rollout is removed from training: the same terminal objective (physics w 1.0 + gate focal w 1.0) is applied on every sample to the one-step endpoint estimate z_t + (1-t) v; t_phys unused; same flow loss, anchors, schedule, 4-step inference and LES-only selection",
+ "infer_source_std": 0.3,
+ "proposal": {
+  "path": "/home/yanshan/cloud4D/stage2_3dgs_fm_v2/runs/proposal/head_locked.pt",
+  "tau": 0.2,
+  "sha256": "dd01f5a7e45128c45a563d8775ead7b8e1224d623416d306c401038bd352b526"
+ },
+ "rollout": null,
+ "endpoint": "one_step"
+}

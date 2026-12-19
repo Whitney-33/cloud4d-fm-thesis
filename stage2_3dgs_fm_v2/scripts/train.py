@@ -136,7 +136,7 @@ def pilot_report(rows, arm, cfg=None):
                 'gparam': ('L_w_lwc', 'L_lwp_gt', 'L_sparse', 'L_col_max', 'L_state_geo', 'L_state_gate'),
                 'fm': ('L_w_lwc', 'L_lwp_gt', 'L_sparse', 'L_col_max', 'L_state_geo', 'L_state_gate'),
                 'fmpc': ('L_w_lwc', 'L_lwp_gt', 'L_sparse', 'L_col_max', 'L_state_geo', 'L_state_gate')}[arm]
-    if cfg and (cfg.get('rollout') or (arm == 'gparam' and cfg.get('w_gate', 0.) > 0)):
+    if cfg and (cfg.get('rollout') or cfg.get('endpoint') == 'one_step' or (arm == 'gparam' and cfg.get('w_gate', 0.) > 0)):
         expected = expected + ('L_gate_focal',)
     active = {k: weighted[k] for k in expected}
     lsum = sum(active.values())

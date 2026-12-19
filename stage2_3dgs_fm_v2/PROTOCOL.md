@@ -209,7 +209,14 @@ Note: written after the 5,000-update LES results of all arms were seen (LES only
     - Code: `models/field.py` (decoder `voxel`), `models/losses.py` (`voxel_target`).
     - The Gaussian FM-R path is unchanged: the loss and head gradients match the pre-edit code within run-to-run GPU nondeterminism.
   - **A3** learned proposal head removed: `fmr_noprop` (rule anchors only).
-  - **A4** (optional) rollout supervision removed: `fmr_noroll`, config to be added before launch.
+  - **A4** rollout supervision removed: `fmr_noroll` (defined 2026-12-18, user decision to run; before any A4 training,
+    after the real results of FM-R, A1, A2 and A3 were known).
+    - FM-R's terminal objective (physics w 1.0 + gate focal w 1.0) is kept with the same weights on every sample, but it is
+      applied to the one-step endpoint estimate z_t + (1-t) v of the flow-loss forward, not to the 4-step rollout state.
+      `t_phys` is unused. Inference stays the 4-step Euler sample from z_prior + 0.3 N(0,1).
+    - This differs from the earlier `fmpc_pa` screen, which also had physics w 0.2, t > 0.7 only, and no gate focal.
+    - Code: `models/losses.py` (cfg `endpoint` = `one_step`). Checked on two LES train scenes: FM-R loss unchanged within GPU
+      nondeterminism (relative 6e-5), A4 flow-loss terms equal to FM-R's.
   - Order: A2 first, the rest only after the user says to start.
 - The G-phys-based `gvox_pa` was stopped at update ~7125 (weights to 7000) and is not reported.
 - Ablation results never change the final model.

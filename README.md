@@ -11,8 +11,9 @@ The repository contains:
 | A1: no flow matching | FM-R with the flow replaced by single-step regression to the same target | config `gparam_r` |
 | A2: voxel field | FM-R with 3D Gaussians replaced by piecewise-constant voxels | config `fmr_vox` |
 | A3: no proposal head | FM-R with only rule-based anchors (learned proposal head removed) | config `fmr_noprop` |
+| A4: no rollout supervision | FM-R with the same losses applied to a one-step estimate instead of the 4-step sample | config `fmr_noroll` |
 
-Datasets and checkpoints are **not** stored in git. The final checkpoints are attached to the GitHub release (see [Weights](#weights)).
+Datasets and checkpoints are **not** stored in git. The final checkpoints, except A4, are attached to the GitHub release (see [Weights](#weights)).
 
 ---
 
@@ -112,9 +113,14 @@ rule and evaluation are the same.
 | A1 `gparam_r` | Flow replaced by single-step regression to the same target z1* (same physics + gate losses). Without a flow there is no source noise and no rollout. | 26,000 |
 | A2 `fmr_vox` | Each 50 m slot holds 8 voxel values (25 m) + 1 gate instead of an 11-d Gaussian. The flow runs in this 9-channel state. z_prior carries the same Stage 1 information; z1* is taken directly from the LES voxels, so no fitting is needed. | 28,000 |
 | A3 `fmr_noprop` | Learned proposal head removed (rule anchors only) | 13,000 |
+| A4 `fmr_noroll` | Rollout removed from training. The same physics and gate losses, with the same weights, act on the one-step endpoint estimate z_t + (1 − t)·v instead of the 4-step sample. Inference is still the 4-step sampler. | 1,000 |
 
 For every model, the LES selection rule also chooses among optional partial-LWP-conservation post-processing variants.
-FM-R, A2 and A3 selected "none". A1 selected `both`, α = 0.25.
+FM-R, A2 and A3 selected "none". A1 selected `both`, α = 0.25. A4 selected `both`, α = 0.75, with a cut-off of
+0.025 g/m³ (the other models use 0).
+
+A4 reached its best LES validation score at the first validation (step 1,000) and was stopped by the common
+early-stopping rule at step 6,000. It was below FM-R on LES at each of its six validations.
 
 ### 1.6 Training and checkpoint selection (FM-R and ablations)
 
@@ -155,7 +161,8 @@ FM-R, A2 and A3 selected "none". A1 selected `both`, α = 0.25.
 | **FM-R (ours)** | **0.0268** | **0.0490** | **0.693** | 266.6 | 326.2 |
 | A1: no flow matching | 0.0304 | 0.0560 | 0.676 | **220.9** | 314.8 |
 | A2: voxel field | 0.0283 | 0.0531 | 0.668 | 259.1 | 337.2 |
-| A3: no proposal head | 0.0287 | 0.0524 | 0.687 | 279.9 | 317.9 |
+| A3: no proposal head | 0.0286 | 0.0524 | 0.687 | 279.9 | 317.9 |
+| A4: no rollout supervision | 0.0289 | 0.0507 | 0.661 | 485.8 | 367.1 |
 
 LWC and LWP are author-style; F1, CBH and CTH use threshold 0. Bold marks the best value per column.
 All rows are our own runs: Cloud4D is the LWP-conserving reproduction (1.2) and VIP-CT the local adaptation (1.3).
@@ -169,6 +176,7 @@ All rows are our own runs: Cloud4D is the LWP-conserving reproduction (1.2) and 
 | A1: no flow matching | +0.0036 [+0.0021, +0.0057] * | +0.0070 [+0.0023, +0.0129] * | +0.017 [−0.011, +0.043] | −45.7 [−72.8, −16.3] * | −11.5 [−26.4, +1.8] |
 | A2: voxel field | +0.0015 [+0.0005, +0.0027] * | +0.0042 [+0.0019, +0.0066] * | +0.025 [+0.005, +0.042] * | −7.5 [−19.1, +0.0] | +11.0 [−18.8, +34.7] |
 | A3: no proposal head | +0.0019 [+0.0007, +0.0041] * | +0.0034 [+0.0007, +0.0080] * | +0.006 [−0.006, +0.024] | +13.3 [+0.6, +31.3] * | −8.3 [−21.5, +4.8] |
+| A4: no rollout supervision | +0.0021 [+0.00003, +0.0046] * | +0.0018 [−0.0056, +0.0079] | +0.032 [−0.039, +0.106] | +219.2 [+162.4, +290.8] * | +40.9 [+5.0, +74.1] * |
 
 The author-style LWC/LWP sample sets depend on each model's occupancy, so those two columns are descriptive paired
 contrasts, not strictly matched samples.
@@ -183,6 +191,13 @@ contrasts, not strictly matched samples.
   With a 0.01 g/m³ cloud boundary the two are equal (207 m vs 208 m), which suggests the gap comes from very weak LWC.
 - **A2, 3D Gaussians vs voxels**: voxels are significantly worse in LWC, LWP and F1; the heights are tied.
 - **A3, proposal head**: removing it significantly worsens LWC, LWP and CBH; F1 is unchanged.
+- **A4, rollout supervision**: removing it significantly worsens CBH, CTH and, marginally, LWC. The differences in F1 and author-style LWP
+  are not significant, but both hide heavy over-detection. A4 calls 1,391 of 1,598 samples cloudy (693 false
+  positives; precision 0.50, recall 0.97), against 745 for FM-R (237 false positives; precision 0.68, recall 0.70).
+  Calling every sample cloudy already gives F1 = 0.622, and author-style LWP averages over the samples a model calls cloudy.
+  Over all samples, the LWP MAE is significantly worse (0.0449 vs 0.0310 kg/m²).
+- **A1 and A4 together**: flow matching without rollout supervision (A4) has larger CBH and CTH errors than no flow at all (A1),
+  so the benefit of the flow in FM-R depends on the rollout.
 
 ### 2.3 Full table
 
@@ -222,7 +237,7 @@ stage2_3dgs_fm_v2/       FM-R and ablations
   scripts/real_eval.py     single locked real-world evaluation
   scripts/real_compare.py  paired bootstrap comparison
   scripts/run_ablation.sh  full chain for one config
-  configs/                 fmr_pa (FM-R), gparam_r (A1), fmr_vox (A2), fmr_noprop (A3)
+  configs/                 fmr_pa (FM-R), gparam_r (A1), fmr_vox (A2), fmr_noprop (A3), fmr_noroll (A4)
   runs/                    small records only: norm.json, locked.json, LES selection histories
 results/                 real-test metrics, predictions and per-sample outputs (samples.tar.gz) per model
 tools/thesis_tables.py   regenerates the tables above from results/
@@ -242,13 +257,14 @@ Download them and place each file at the path below (relative to the repository 
 | `stage1_model_40000.pth` | Stage 1 (shared, frozen) | `runs/full_20261106T182824Z/stage1_les/stage1_model_40000.pth` | 83cb1add8626 |
 | `cloud4d_conserved_stage2_model_30000.pth` | Cloud4D Stage 2 | `runs/stage2_lwp_20261117T023147Z/stage2_les/stage2_model_30000.pth` | db86aa152ce8 |
 | `vipct_v2_les_best_32000.pt` | VIP-CT (includes optimizer state) | `runs/vipct_ground_v2_20261122T123839Z/large_eddy_simulations_best.pt` | 718e087587fd |
-| `proposal_head_locked.pt` | proposal head (FM-R, A1, A2) | `stage2_3dgs_fm_v2/runs/proposal/head_locked.pt` | dd01f5a7e451 |
+| `proposal_head_locked.pt` | proposal head (FM-R, A1, A2, A4) | `stage2_3dgs_fm_v2/runs/proposal/head_locked.pt` | dd01f5a7e451 |
 | `fmr_weights_13000.pt` | FM-R | `stage2_3dgs_fm_v2/runs/arms/fmr_pa/weights_13000.pt` | fabf29b6428c |
 | `gparam_r_weights_26000.pt` | A1 | `stage2_3dgs_fm_v2/runs/arms/gparam_r/weights_26000.pt` | 8da26eea1558 |
 | `fmr_vox_weights_28000.pt` | A2 | `stage2_3dgs_fm_v2/runs/arms/fmr_vox/weights_28000.pt` | 0be80c0aefda |
 | `fmr_noprop_weights_13000.pt` | A3 | `stage2_3dgs_fm_v2/runs/arms/fmr_noprop/weights_13000.pt` | c8c4af041ef5 |
 
 The FM-R-family files hold only the Stage 2 field (`field` state dict, step, config, normalization). Stage 1 is loaded separately.
+The A4 checkpoint is not in the release; its SHA-256 is recorded in `stage2_3dgs_fm_v2/runs/final/fmr_noroll/locked.json`.
 
 ## 5. Data (not included)
 
@@ -277,7 +293,7 @@ python tools/thesis_tables.py
 # real-world evaluation of a locked model (needs weights + data)
 python -m stage2_3dgs_fm_v2.scripts.real_eval fmr_pa
 
-# proposal head (once, shared by FM-R, A1, A2)
+# proposal head (once, shared by FM-R, A1, A2, A4)
 python -m stage2_3dgs_fm_v2.scripts.train_proposal --epochs 2
 
 # train one model end to end: pilot -> screen -> long (LES selection) -> lock -> real eval -> comparison
