@@ -13,7 +13,7 @@ The repository contains:
 | A3: no proposal head | FM-R with only rule-based anchors (learned proposal head removed) | config `fmr_noprop` |
 | A4: no rollout supervision | FM-R with the same losses applied to a one-step estimate instead of the 4-step sample | config `fmr_noroll` |
 
-Datasets and checkpoints are **not** stored in git. The final checkpoints, except A4, are attached to the GitHub release (see [Weights](#weights)).
+Datasets and checkpoints are **not** stored in git. The final checkpoints are attached to the GitHub release (see [Weights](#weights)).
 
 ---
 
@@ -262,9 +262,9 @@ Download them and place each file at the path below (relative to the repository 
 | `gparam_r_weights_26000.pt` | A1 | `stage2_3dgs_fm_v2/runs/arms/gparam_r/weights_26000.pt` | 8da26eea1558 |
 | `fmr_vox_weights_28000.pt` | A2 | `stage2_3dgs_fm_v2/runs/arms/fmr_vox/weights_28000.pt` | 0be80c0aefda |
 | `fmr_noprop_weights_13000.pt` | A3 | `stage2_3dgs_fm_v2/runs/arms/fmr_noprop/weights_13000.pt` | c8c4af041ef5 |
+| `fmr_noroll_weights_01000.pt` | A4 | `stage2_3dgs_fm_v2/runs/arms/fmr_noroll/weights_01000.pt` | 56d389253e94 |
 
 The FM-R-family files hold only the Stage 2 field (`field` state dict, step, config, normalization). Stage 1 is loaded separately.
-The A4 checkpoint is not in the release; its SHA-256 is recorded in `stage2_3dgs_fm_v2/runs/final/fmr_noroll/locked.json`.
 
 ## 5. Data (not included)
 
